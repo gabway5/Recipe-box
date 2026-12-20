@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Recipe Box</title>
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#1f4d42"><link rel="icon" href="/icon-192.png">
+<meta name="claude:search" content="A personal recipe manager in the style of Paprika or Rasp. Save recipes with ingredients, steps and tags, search them, scale servings, and add ingredients to a shopping list. Data stays in the browser. Pine green and saffron look.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Instrument+Serif&display=swap">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f2f4ef;--card:#fff;--ink:#1d2b27;--mute:#6b7a74;--acc:#1f4d42;--hi:#e3a72f;--line:#dde3dc;--onacc:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121a18;--card:#1a2522;--ink:#e8eee9;--mute:#8fa19a;--acc:#6fcdb4;--hi:#e3a72f;--line:#2b3a36;--onacc:#0f1c18}}
+:root[data-theme="dark"]{--bg:#121a18;--card:#1a2522;--ink:#e8eee9;--mute:#8fa19a;--acc:#6fcdb4;--hi:#e3a72f;--line:#2b3a36;--onacc:#0f1c18}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px 16px 96px}
+h1,h2{font-family:"Instrument Serif",Georgia,serif;font-weight:400;margin:0}
+h1{font-size:34px}h2{font-size:28px;line-height:1.1}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.btn{background:var(--acc);color:var(--onacc);padding:10px 16px;border-radius:10px;font-weight:700}
+.ghost{border:1px solid var(--line);padding:9px 14px;border-radius:10px;background:var(--card)}
+input,textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+textarea{min-height:120px;resize:vertical}
+label{display:block;font-weight:700;font-size:14px;margin:14px 0 4px}
+:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+header{display:flex;justify-content:space-between;align-items:center;margin:8px 0 12px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line)}
+nav button{flex:1;max-width:200px;padding:10px;border-radius:10px;font-weight:700;color:var(--mute)}
+nav button.on{background:var(--acc);color:var(--onacc)}
+.item{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+.item b{font-size:17px}.meta{color:var(--mute);font-size:14px}
+.tag{display:inline-block;border:1px solid var(--hi);border-radius:99px;padding:0 9px;font-size:13px;margin:6px 6px 0 0}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.chip{border:1px solid var(--line);border-radius:99px;padding:4px 12px;background:var(--card);font-size:14px}
+.chip.on{background:var(--hi);border-color:var(--hi);color:#1d2b27}
+ul.ing{list-style:none;padding:0;margin:8px 0}
+ul.ing li{padding:8px 0;border-bottom:1px solid var(--line)}
+ol.steps{padding-left:22px}ol.steps li{margin:12px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.stepper button{width:36px;height:36px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:20px}
+.done{text-decoration:line-through;color:var(--mute)}
+.shop li{display:flex;gap:10px;align-items:center}
+.shop input{width:22px;height:22px;padding:0}
+.empty{color:var(--mute);text-align:center;padding:40px 0}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav><button id="t-r">Recipes</button><button id="t-s">Shopping</button><button id="t-y">Sync</button></nav>
+<script>
+let recipes=[],shop=[],tomb={},key="",view={tab:"r",page:"list",id:null,q:"",tag:"",serv:null};
+try{recipes=JSON.parse(localStorage.getItem("rb_recipes")||"null")||[];shop=JSON.parse(localStorage.getItem("rb_shop")||"null")||[];tomb=JSON.parse(localStorage.getItem("rb_tomb")||"{}")||{};key=localStorage.getItem("rb_key")||""}catch(e){}
+if(!recipes.length)recipes=[{id:"demo",updatedAt:0,title:"Weeknight tomato pasta",servings:4,tags:["pasta","quick"],ingredients:"400 g spaghetti\n2 tbsp olive oil\n3 garlic cloves, sliced\n1 can crushed tomatoes\n1/2 tsp chili flakes\nSalt\nFresh basil",steps:"Boil the pasta in salted water until just tender.\nWarm the oil with garlic and chili for 1 minute.\nAdd tomatoes and simmer for 10 minutes.\nToss with the pasta and finish with basil."}];
+function persist(){try{localStorage.setItem("rb_recipes",JSON.stringify(recipes));localStorage.setItem("rb_shop",JSON.stringify(shop));localStorage.setItem("rb_tomb",JSON.stringify(tomb))}catch(e){}}
+let st;function save(){persist();clearTimeout(st);if(key)st=setTimeout(sync,1500)}
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const lines=t=>t.split("\n").map(s=>s.trim()).filter(Boolean);
+function fmt(n){const q=Math.round(n*4)/4;if(Math.abs(n-q)>0.02)return String(Math.round(n*100)/100);const w=Math.floor(q),f=q-w;const fr={0:"",.25:"¼",.5:"½",.75:"¾"}[f];return (w?w:"")+fr||"0"}
+function scale(line,f){if(f===1)return line;const m=line.match(/^(\d+\s+\d\/\d|\d+\/\d|\d*\.?\d+)(.*)$/);if(!m)return line;let v=m[1];let n;if(v.includes("/")){const p=v.split(/\s+/);n=p.length>1?+p[0]+eval1(p[1]):eval1(p[0])}else n=+v;return fmt(n*f)+m[2]}
+function eval1(s){const[a,b]=s.split("/");return a/b}
+function go(p){view.page=p.page||"list";if("id" in p)view.id=p.id;render()}
+function render(){
+ $("#t-r").className=view.tab==="r"?"on":"";$("#t-s").className=view.tab==="s"?"on":"";$("#t-y").className=view.tab==="y"?"on":"";
+ const a=$("#app");
+ if(view.tab==="s")return shopView(a);
+ if(view.tab==="y")return syncView(a);
+ if(view.page==="list")return listView(a);
+ if(view.page==="edit")return editView(a);
+ return detailView(a);
+}
+function listView(a){
+ const tags=[...new Set(recipes.flatMap(r=>r.tags))].sort();
+ const q=view.q.toLowerCase();
+ const res=recipes.filter(r=>(!view.tag||r.tags.includes(view.tag))&&(!q||(r.title+" "+r.ingredients+" "+r.tags.join(" ")).toLowerCase().includes(q)));
+ a.innerHTML=`<header><h1>Recipe Box</h1><button class="btn" id="add">Add recipe</button></header>
+ <div class="row"><input id="imp" type="url" placeholder="Paste a recipe link to import" aria-label="Recipe link"><button class="btn" id="impb">Import</button></div><div class="meta" id="imsg" role="status"></div>
+ <input id="q" type="search" placeholder="Search titles, tags, ingredients" value="${esc(view.q)}" aria-label="Search recipes">
+ <div class="chips">${tags.map(t=>`<button class="chip${view.tag===t?" on":""}" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>
+ ${res.length?res.map(r=>`<button class="item" data-id="${r.id}"><b>${esc(r.title)}</b><div class="meta">${r.servings} servings · ${lines(r.ingredients).length} ingredients</div>${r.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</button>`).join(""):`<div class="empty">No recipes match. Add one to get started.</div>`}`;
+ $("#add").onclick=()=>go({page:"edit",id:null});
+ $("#impb").onclick=()=>importUrl($("#imp").value.trim());
+ const q2=$("#q");q2.oninput=e=>{view.q=e.target.value;const p=q2.selectionStart;listView(a);const n=$("#q");n.focus();n.setSelectionRange(p,p)};
+ a.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{view.tag=view.tag===b.dataset.t?"":b.dataset.t;render()});
+ a.querySelectorAll(".item").forEach(b=>b.onclick=()=>{view.serv=null;go({page:"detail",id:b.dataset.id})});
+}
+function detailView(a){
+ const r=recipes.find(x=>x.id===view.id);if(!r)return go({page:"list"});
+ const s=view.serv||r.servings,f=s/r.servings;
+ a.innerHTML=`<header><button class="ghost" id="back">Back</button><button class="ghost" id="edit">Edit</button></header>
+ <h2>${esc(r.title)}</h2>${r.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}
+ <div class="row stepper"><b>Servings</b><button id="m" aria-label="Fewer servings">−</button><b>${s}</b><button id="p" aria-label="More servings">+</button></div>
+ <ul class="ing">${lines(r.ingredients).map(l=>`<li>${esc(scale(l,f))}</li>`).join("")}</ul>
+ <button class="btn" id="tos">Add to shopping list</button>
+ <h2 style="margin-top:28px">Method</h2><ol class="steps">${lines(r.steps).map(l=>`<li>${esc(l)}</li>`).join("")}</ol>`;
+ $("#back").onclick=()=>go({page:"list"});$("#edit").onclick=()=>go({page:"edit",id:r.id});
+ $("#m").onclick=()=>{view.serv=Math.max(1,s-1);render()};$("#p").onclick=()=>{view.serv=s+1;render()};
+ $("#tos").onclick=()=>{lines(r.ingredients).forEach(l=>shop.push({id:Math.random().toString(36).slice(2),text:scale(l,f),from:r.title,done:false,updatedAt:Date.now()}));save();$("#tos").textContent="Added to shopping list"};
+}
+function editView(a){
+ const r=recipes.find(x=>x.id===view.id)||{title:"",servings:4,tags:[],ingredients:"",steps:""};
+ a.innerHTML=`<header><h2>${view.id?"Edit recipe":"New recipe"}</h2></header>
+ <label for="f-t">Title</label><input id="f-t" value="${esc(r.title)}">
+ <label for="f-s">Servings</label><input id="f-s" type="number" min="1" value="${r.servings}">
+ <label for="f-g">Tags, separated by commas</label><input id="f-g" value="${esc(r.tags.join(", "))}">
+ <label for="f-i">Ingredients, one per line (start with a quantity to enable scaling)</label><textarea id="f-i">${esc(r.ingredients)}</textarea>
+ <label for="f-m">Method, one step per line</label><textarea id="f-m">${esc(r.steps)}</textarea>
+ <div class="row"><button class="btn" id="save">Save recipe</button><button class="ghost" id="cancel">Cancel</button>${view.id?`<button class="ghost" id="del">Delete</button>`:""}</div>`;
+ $("#cancel").onclick=()=>go({page:view.id?"detail":"list"});
+ const d=$("#del");if(d)d.onclick=()=>{d.textContent="Tap again to delete";d.onclick=()=>{tomb[view.id]=Date.now();recipes=recipes.filter(x=>x.id!==view.id);save();go({page:"list",id:null})}};
+ $("#save").onclick=()=>{
+  const t=$("#f-t").value.trim();if(!t){$("#f-t").focus();$("#f-t").placeholder="A title is required";return}
+  const o={id:view.id||Math.random().toString(36).slice(2),title:t,servings:Math.max(1,+$("#f-s").value||1),tags:$("#f-g").value.split(",").map(x=>x.trim().toLowerCase()).filter(Boolean),ingredients:$("#f-i").value,steps:$("#f-m").value,updatedAt:Date.now()};
+  const i=recipes.findIndex(x=>x.id===o.id);if(i>=0)recipes[i]=o;else recipes.unshift(o);
+  save();view.serv=null;go({page:"detail",id:o.id});
+ };
+}
+function shopView(a){
+ a.innerHTML=`<header><h1>Shopping</h1><button class="ghost" id="clr">Clear checked</button></header>
+ <div class="row"><input id="n" placeholder="Add an item" aria-label="New item"><button class="btn" id="a">Add</button></div>
+ ${shop.length?`<ul class="ing shop">${shop.map(s=>`<li><input type="checkbox" data-id="${s.id}" ${s.done?"checked":""} aria-label="Done"><span class="${s.done?"done":""}">${esc(s.text)}${s.from?`<div class="meta">${esc(s.from)}</div>`:""}</span></li>`).join("")}</ul>`:`<div class="empty">Your list is empty. Add items here or from a recipe.</div>`}`;
+ const add=()=>{const v=$("#n").value.trim();if(v){shop.push({id:Math.random().toString(36).slice(2),text:v,from:"",done:false,updatedAt:Date.now()});save();shopView(a);$("#n").focus()}};
+ $("#a").onclick=add;$("#n").onkeydown=e=>{if(e.key==="Enter")add()};
+ $("#clr").onclick=()=>{shop.filter(s=>s.done).forEach(s=>tomb[s.id]=Date.now());shop=shop.filter(s=>!s.done);save();shopView(a)};
+ a.querySelectorAll("input[type=checkbox]").forEach(c=>c.onchange=()=>{const it=shop.find(s=>s.id===c.dataset.id);it.done=c.checked;it.updatedAt=Date.now();save();shopView(a)});
+}
+$("#t-r").onclick=()=>{view.tab="r";view.page="list";render()};
+$("#t-s").onclick=()=>{view.tab="s";render()};
+$("#t-y").onclick=()=>{view.tab="y";render()};
+async function importUrl(u){
+ if(!u)return;view.tab="r";view.page="list";render();
+ $("#imsg").textContent="Importing…";
+ try{
+  const r=await fetch("/api/import?url="+encodeURIComponent(u));
+  const d=await r.json();if(!r.ok)throw new Error(d.error||"Import failed");
+  const o={id:Math.random().toString(36).slice(2),title:d.title,servings:d.servings||4,tags:d.tags||[],ingredients:d.ingredients.join("\n"),steps:d.steps.join("\n"),updatedAt:Date.now()};
+  recipes.unshift(o);save();view.serv=null;go({page:"detail",id:o.id});
+ }catch(e){const n=$("#imsg");if(n)n.textContent=e.message+". Try another link."}
+}
+let syncMsg="";
+function newKey(){const a=new Uint8Array(20);crypto.getRandomValues(a);const c="abcdefghjkmnpqrstuvwxyz23456789";let s="";for(const b of a)s+=c[b%c.length];return s.match(/.{4}/g).join("-")}
+async function sync(join){
+ if(!key)return;syncMsg="Syncing…";if(view.tab==="y")render();
+ const before=JSON.stringify([recipes,shop]);
+ try{
+  const r=await fetch("/api/sync",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({key,join:join===true,recipes,shop,tomb})});
+  const d=await r.json();if(!r.ok)throw new Error(d.error||"Sync failed");
+  recipes=d.recipes;shop=d.shop;tomb=d.tomb;persist();try{localStorage.setItem("rb_key",key)}catch(e){}
+  syncMsg="Synced at "+new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+  if(JSON.stringify([recipes,shop])!==before&&!(view.tab==="r"&&view.page==="edit"))render();
+ }catch(e){
+  if(join===true){key="";syncMsg=e.message+". Check the code and try again."}else syncMsg="Couldn't sync. It will retry. "+e.message;
+ }
+ if(view.tab==="y")render();
+}
+function syncView(a){
+ a.innerHTML=key?`<header><h1>Sync</h1></header><p>Your recipes and shopping list stay in step on every device that uses this code.</p>
+ <label for="kc">Sync code</label><input id="kc" readonly value="${esc(key)}">
+ <div class="row"><button class="btn" id="now">Sync now</button><button class="ghost" id="cp">Copy code</button><button class="ghost" id="off">Turn off sync</button></div>
+ <div class="meta" role="status">${esc(syncMsg)}</div><p class="meta">Anyone with this code can read and edit your recipes, so keep it private.</p>`
+ :`<header><h1>Sync</h1></header><p>Keep recipes and your shopping list in step across your devices. No account needed.</p>
+ <button class="btn" id="mk">Create a sync code</button>
+ <label for="jk">Already have a code?</label><div class="row"><input id="jk" placeholder="xxxx-xxxx-xxxx-xxxx-xxxx" autocapitalize="none"><button class="ghost" id="jn">Connect</button></div>
+ <div class="meta" role="status">${esc(syncMsg)}</div>`;
+ const g=s=>a.querySelector(s);
+ if(key){
+  g("#now").onclick=()=>sync();
+  g("#cp").onclick=()=>{navigator.clipboard.writeText(key).then(()=>g("#cp").textContent="Copied").catch(()=>g("#kc").select())};
+  g("#off").onclick=()=>{g("#off").textContent="Tap again to confirm";g("#off").onclick=()=>{key="";try{localStorage.removeItem("rb_key")}catch(e){}syncMsg="";render()}};
+ }else{
+  g("#mk").onclick=()=>{key=newKey();try{localStorage.setItem("rb_key",key)}catch(e){}sync()};
+  g("#jn").onclick=()=>{const v=g("#jk").value.trim().toLowerCase();if(v.length<20){syncMsg="That code looks too short.";return syncView(a)}key=v;sync(true)};
+ }
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&key)sync()});
+render();
+if(key)sync();
+(function(){const p=new URLSearchParams(location.search);const m=((p.get("url")||"")+" "+(p.get("text")||"")).match(/https?:\/\/\S+/);
+ if(m){history.replaceState(null,"","/");setTimeout(()=>importUrl(m[0]),0)}})();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
+</script>
+</body>
+</html>
